@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Productivity Guide",
+  "version": "0.0.1",
+  "description": "Task manager and productivity guide: markings, semantic search, form prefill, goal-linked alarms.",
+  "background": {
+    "service_worker": "dist/sw.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["dist/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": ["alarms", "storage", "notifications", "webNavigation"],
+  "host_permissions": ["https://*.huggingface.co/*", "https://huggingface.co/*"]
+}

@@ -85,8 +85,14 @@ export class redirection_based_criteria {
   }
 }
 
+// Fields-only shape storage persists (methods are never written to IndexedDB).
+export type PersistedCriteria =
+  | Omit<time_based_criteria, 'isSatisfied'>
+  | Omit<event_based_criteria, 'isSatisfied'>
+  | Omit<redirection_based_criteria, 'isSatisfied'>;
+
 // Rebuild class instances (with methods) from plain records read out of IndexedDB.
-export function hydrateCriteria(raw: completion_criteria): completion_criteria {
+export function hydrateCriteria(raw: PersistedCriteria): completion_criteria {
   switch (raw.kind) {
     case 'time':
       return Object.assign(new time_based_criteria(), raw);
