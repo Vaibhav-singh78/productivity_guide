@@ -18,7 +18,7 @@ Applies to: `classes.ts` (revised accordingly)
 | 7 | Search component | **Separate component** (module inside the service worker), split from storage. Owns derived in-memory indexes only; truth stays in storage |
 | 8 | Index lifecycle | Indexes **lazy-built on first query** (not at SW boot), **dirty-tracked** via storage change events, rebuild debounced/coalesced on next query. No persisted index blob in v1 |
 | 9 | Search modes | **Context mode** (page open): current-page embedding → cosine top-k over marking vectors. **Text mode** (no page / typed query): token index. Hybrid = future, no schema change needed |
-| 10 | Vectors | `Float32Array` of length **124** stored directly on the marking record (structured clone). Similarity = **brute-force cosine** (no ANN library at this scale) |
+| 10 | Vectors | `Float32Array` of length **384** stored directly on the marking record (structured clone). Similarity = **brute-force cosine** (no ANN library at this scale) |
 | 11 | Naming: alarm vs event | In this domain, alarm = event. **`alarm` is the name used everywhere**; bare `event` identifier avoided (browser global conflict) |
 | 12 | Activity history | **Basic `alarm_log` store** — append-only rows (who fired, when). Room to grow into fuller stats later |
 | 13 | ID scheme | **UUID strings** for all entity ids — backend/account sync confirmed; local-first extension, server handles only select tasks. Numeric IDs would be painful to merge across devices later |
@@ -77,7 +77,7 @@ search component
 
 | Index | Built from | Serves |
 |---|---|---|
-| Vector table | markings' `domain: Float32Array(124)` | context-mode suggestions |
+| Vector table | markings' `embedding: Float32Array(384)` | context-mode suggestions |
 | Token index | markings' `url` + `description` | text-mode search |
 
 **Cascade/transaction policy:** deleting a goal runs in one transaction → remove its schedules → their alarms → alarm_log rows; bookmarks are removed or detached; **markings are kept** (they are page entities, reusable across goals). Same pattern for marking removal (form_details cascade, parameters embedded).
@@ -130,6 +130,6 @@ Rule: **stored by storage, provided by storage, referenced by search.**
 ## 7. Open items (owned by other components)
 
 - **Timer:** MV3 `chrome.alarms` granularity (min 30s), dwell tracking in `chrome.storage.session`, completion-criteria evaluation rules
-- **Inference:** what produces the 124-dim embedding (model choice — biggest open technical question)
+- **Inference:** what produces the 384-dim embedding (model choice — biggest open technical question)
 - **Scraper:** form extraction pipeline, when `form_details` are captured
 - **Orchestrator:** message routing, SW wake/rebuild orchestration, component wiring
