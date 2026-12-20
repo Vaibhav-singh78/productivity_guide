@@ -62,7 +62,7 @@ search component
 
 | Store | Key | Indexes |
 |---|---|---|
-| `users` | `user_id` (UUID) | `email` |
+| `users` | `id` (UUID) | `email` |
 | `goals` | `id` (UUID) | — (goal count is small; scan fine) |
 | `markings` | `id` (UUID) | `url` (unique), `created_at` (recency) |
 | `bookmarks` | `id` (UUID) | `marking_id`, `parent_goal_id` |

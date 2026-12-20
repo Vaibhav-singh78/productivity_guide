@@ -59,20 +59,20 @@ P0 scaffold ─► P1 storage ─┬─► P5 search ────────┐
 
 ### P0 — Scaffold (½ day)
 
-- [ ] `manifest.json`: MV3, service worker entry, static content script (http/https, `document_idle`, top frame), permissions `alarms | storage | notifications | webNavigation`, `host_permissions` for the model host
-- [ ] TypeScript build pipeline producing SW + content-script bundles
-- [ ] Wire `classes.ts` into the build; strict mode on
+- [x] `manifest.json`: MV3, service worker entry, static content script (http/https, `document_idle`, top frame), permissions `alarms | storage | notifications | webNavigation`, `host_permissions` for the model host
+- [x] TypeScript build pipeline producing SW + content-script bundles
+- [x] Wire `classes.ts` into the build; strict mode on
 
 **Accept:** extension loads unpacked, SW starts, content script injects on any https page.
 
 ### P1 — Storage component (2–3 days)
 
-- [ ] `idb` wrapper + schema versioning in `meta` store; migrations framework
-- [ ] Repos: `userRepo, goalRepo, markingRepo, bookmarkRepo, alarmRepo, alarmLogRepo, scheduleRepo, formDetailRepo` — CRUD, typed lookups (`getByUrl`, `getByGoalId`, `getByScheduleId`, time-window on `timestamp`), transactions
-- [ ] Cascade policy: goal delete → schedules → alarms → alarm_log (one transaction); markings kept
-- [ ] Change events: `onMarkingsChanged`, `onAlarmsChanged`, … (pub/sub)
-- [ ] Export/import (vectors base64-packed both directions)
-- [ ] Unit tests: round-trip export/import, cascade delete, `Float32Array` integrity
+- [x] `idb` wrapper + schema versioning in `meta` store; migrations framework
+- [x] Repos: `userRepo, goalRepo, markingRepo, bookmarkRepo, alarmRepo, alarmLogRepo, scheduleRepo, formDetailRepo` — CRUD, typed lookups (`getByUrl`, `getByGoalId`, `getByScheduleId`, time-window on `timestamp`), transactions
+- [x] Cascade policy: goal delete → schedules → alarms → alarm_log (one transaction); markings kept
+- [x] Change events: `onMarkingsChanged`, `onAlarmsChanged`, … (pub/sub)
+- [x] Export/import (vectors base64-packed both directions)
+- [x] Unit tests: round-trip export/import, cascade delete, `Float32Array` integrity
 
 **Accept:** all schema tables from storage §3 readable/writable; export → wipe → import restores byte-equivalent vectors.
 
