@@ -170,37 +170,56 @@ export const markingRepo = {
   ): Promise<Marking> {
     const db = await getDB();
     const tx = db.transaction(['markings', 'form_details'], 'readwrite');
-    const markings = tx.objectStore('markings');
-    const existing = await markings.index('url').get(marking.url);
-
     let stored: Marking;
-    if (existing) {
-      stored = {
-        ...existing,
-        description: marking.description,
-        prefill_mode: marking.prefill_mode,
-        embedding: marking.embedding,
-        embedding_version: marking.embedding_version,
-      };
-      await markings.put(stored);
-      if (opts.replaceForms) {
-        const formsStore = tx.objectStore('form_details');
-        for (const old of await formsStore.index('marking_id').getAll(existing.id)) {
-          await formsStore.delete(old.id);
-        }
-        for (const form of forms) {
-          await formsStore.put({ ...form, marking_id: existing.id });
-        }
-      }
-    } else {
-      stored = marking;
-      await markings.put(marking);
-      for (const form of forms) {
-        await tx.objectStore('form_details').put(form);
-      }
-    }
+    try {
+      const markings = tx.objectStore('markings');
+      const existing = await markings.index('url').get(marking.url);
 
-    await tx.done;
+      // compound unique [marking_id + DOM_path] (db.ts): one row per path
+      const seen = new Set<string>();
+      const uniqueForms: form_detail[] = [];
+      for (const form of forms) {
+        if (seen.has(form.DOM_path)) continue;
+        seen.add(form.DOM_path);
+        uniqueForms.push(form);
+      }
+
+      if (existing) {
+        stored = {
+          ...existing,
+          description: marking.description,
+          prefill_mode: marking.prefill_mode,
+          embedding: marking.embedding,
+          embedding_version: marking.embedding_version,
+        };
+        await markings.put(stored);
+        if (opts.replaceForms) {
+          const formsStore = tx.objectStore('form_details');
+          for (const old of await formsStore.index('marking_id').getAll(existing.id)) {
+            await formsStore.delete(old.id);
+          }
+          for (const form of uniqueForms) {
+            await formsStore.put({ ...form, marking_id: existing.id });
+          }
+        }
+      } else {
+        stored = marking;
+        await markings.put(marking);
+        for (const form of uniqueForms) {
+          await tx.objectStore('form_details').put(form);
+        }
+      }
+      await tx.done;
+    } catch (err) {
+      // A failed operation aborts the tx — absorb the secondary tx.done
+      // rejection (unhandled-rejection noise) and surface the real error.
+      try {
+        await tx.done;
+      } catch {
+        // original error wins
+      }
+      throw err;
+    }
     emitStorageChange('markings');
     emitStorageChange('form_details');
     return stored;

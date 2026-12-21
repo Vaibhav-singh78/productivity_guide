@@ -203,6 +203,35 @@ describe('upsertWithForms (re-mark, storage §4)', () => {
     expect(forms.map((f) => f.label)).toEqual(['kept']);
     expect((await markingRepo.getById(first.id))?.description).toBe('v2');
   });
+
+  it('dedupes captured forms by DOM_path (compound unique index)', async () => {
+    const m = mkMarking('https://up.test/dup');
+    const dup1 = mkForm(m.id, 'same');
+    const dup2 = { ...mkForm(m.id, 'same'), id: uid(), value: 'other' };
+
+    const stored = await markingRepo.upsertWithForms(m, [dup1, dup2], {
+      replaceForms: true,
+    });
+
+    const forms = await formDetailRepo.getByMarkingId(stored.id);
+    expect(forms).toHaveLength(1);
+    expect(forms[0]!.value).toBe('v'); // first wins
+  });
+
+  it('a failed tx surfaces the real error and rolls back', async () => {
+    const m = mkMarking('https://up.test/fail');
+    // seed a form whose [marking_id + DOM_path] the upsert would clash with:
+    // the compound unique index ConstraintErrors → tx aborts → the markings
+    // put that already ran must roll back, and the real error must propagate.
+    await formDetailRepo.create({ ...mkForm(m.id, 'clash'), DOM_path: '#clash' });
+    const clash = { ...mkForm(m.id, 'clash'), DOM_path: '#clash' };
+
+    await expect(
+      markingRepo.upsertWithForms(m, [clash], { replaceForms: true }),
+    ).rejects.toThrow();
+    expect(await markingRepo.getAll()).toHaveLength(0);
+    expect(await formDetailRepo.getAll()).toHaveLength(1); // seeded row untouched
+  });
 });
 
 describe('typed lookups', () => {

@@ -85,15 +85,20 @@
       function show(label, result) {
         document.getElementById('dev-out').textContent = label + '\n' + JSON.stringify(result, null, 2);
       }
-      document.getElementById('btn-mark').addEventListener('click', async () => {
-        show('mark →', await devCall({ action: 'mark', description: 'fixture', prefill_mode: 'auto' }));
-      });
-      document.getElementById('btn-extract').addEventListener('click', async () => {
-        show('extract →', await devCall({ action: 'extract' }));
-      });
-      document.getElementById('btn-prefill').addEventListener('click', async () => {
-        show('prefill →', await devCall({ action: 'prefill' }));
-      });
+      async function run(btn, label, message) {
+        btn.disabled = true;
+        try {
+          show(label + ' →', await devCall(message));
+        } finally {
+          btn.disabled = false;
+        }
+      }
+      document.getElementById('btn-mark').addEventListener('click', (e) =>
+        run(e.currentTarget, 'mark', { action: 'mark', description: 'fixture', prefill_mode: 'auto' }));
+      document.getElementById('btn-extract').addEventListener('click', (e) =>
+        run(e.currentTarget, 'extract', { action: 'extract' }));
+      document.getElementById('btn-prefill').addEventListener('click', (e) =>
+        run(e.currentTarget, 'prefill', { action: 'prefill' }));
     </script>
   </body>
 </html>

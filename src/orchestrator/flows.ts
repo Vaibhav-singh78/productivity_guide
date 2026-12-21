@@ -151,9 +151,15 @@ export async function markFlow(
     DOM_path: field.DOM_path,
   }));
 
-  const stored = await markingRepo.upsertWithForms(marking, forms, {
-    replaceForms: extractionOk,
-  });
+  let stored: Marking;
+  try {
+    stored = await markingRepo.upsertWithForms(marking, forms, {
+      replaceForms: extractionOk,
+    });
+  } catch (err) {
+    console.error('[scraper] mark upsert failed', err);
+    throw err;
+  }
   return { id: stored.id, captured: forms.length };
 }
 
