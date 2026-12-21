@@ -1,0 +1,8 @@
+{
+  "queries": [
+    {
+      "q": "example: where do I file bugs against a project",
+      "expected": ["label of most relevant page", "next most relevant label"]
+    }
+  ]
+}

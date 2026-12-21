@@ -7,13 +7,31 @@
  * message), so these call the flows directly instead.
  */
 import { devScraper, markFlow, type MarkResult } from './flows';
+import type { PageSignals } from '../components/inference/signals';
 import type { MarkMessage } from './protocol';
 import { router } from './router';
-import { getTabSignals } from './sessionCache';
+import { getTabSignals, listCachedTabIds } from './sessionCache';
 
 const NO_SENDER = {} as chrome.runtime.MessageSender;
 
 type TabScoped = { tab_id?: number };
+
+/** Spike A corpus entry (inference_decisions §6): what was marked + the exact
+ * signals the embedder would have consumed at mark time. */
+export type GoldEntry = {
+  id: string;
+  url: string;
+  description: string;
+  signals: PageSignals | null;
+};
+
+const GOLD_KEY = 'gold_set';
+
+async function stashGold(entry: GoldEntry): Promise<void> {
+  const data = await chrome.storage.session.get(GOLD_KEY);
+  const existing = data[GOLD_KEY] as GoldEntry[] | undefined;
+  await chrome.storage.session.set({ [GOLD_KEY]: [...(existing ?? []), entry] });
+}
 
 async function activeTabId(): Promise<number | undefined> {
   try {
@@ -31,7 +49,8 @@ async function resolveTabId(tabId?: number): Promise<number> {
 }
 
 export const devConsole = {
-  /** Capture at mark (orchestrator §4.1); url defaults to the tab's cached signals. */
+  /** Capture at mark (orchestrator §4.1); url defaults to the tab's cached
+   * signals. Successful marks are stashed for `gold()` (Spike A collection). */
   async mark(msg: {
     description: string;
     url?: string;
@@ -39,7 +58,8 @@ export const devConsole = {
     tab_id?: number;
   }): Promise<MarkResult> {
     const tabId = await resolveTabId(msg.tab_id);
-    const url = msg.url ?? (await getTabSignals(tabId))?.url;
+    const signals = (await getTabSignals(tabId)) ?? null;
+    const url = msg.url ?? signals?.url;
     if (!url) throw new Error('no url given and no cached signals for the tab');
     const markMsg: MarkMessage = {
       type: 'mark',
@@ -47,9 +67,27 @@ export const devConsole = {
       description: msg.description,
       ...(msg.prefill_mode ? { prefill_mode: msg.prefill_mode } : {}),
     };
-    return markFlow(router, markMsg, {
+    const result = await markFlow(router, markMsg, {
       tab: { id: tabId },
     } as chrome.runtime.MessageSender);
+    await stashGold({ id: result.id, url, description: msg.description, signals });
+    return result;
+  },
+
+  /** Tabs with cached PageSignals — gold-set collection helper. */
+  async tabs(): Promise<{ tabId: number; url: string; title: string }[]> {
+    const out: { tabId: number; url: string; title: string }[] = [];
+    for (const tabId of await listCachedTabIds()) {
+      const signals = await getTabSignals(tabId);
+      if (signals) out.push({ tabId, url: signals.url, title: signals.title });
+    }
+    return out;
+  },
+
+  /** Entries stashed by `mark` this browser session (Spike A corpus). */
+  async gold(): Promise<GoldEntry[]> {
+    const data = await chrome.storage.session.get(GOLD_KEY);
+    return (data[GOLD_KEY] as GoldEntry[] | undefined) ?? [];
   },
 
   /** Captured fields for a tab (dev_scraper extract). */

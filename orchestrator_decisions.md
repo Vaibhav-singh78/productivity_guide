@@ -81,7 +81,10 @@ UI (popup / side panel / overlay) → SW   // all RPC, envelope reply
              // sw.ts): __pg.mark({ description, url?, prefill_mode?, tab_id? }),
              // __pg.extract({ tab_id? }), __pg.prefill({ tab_id? }),
              // __pg.signals({ tab_id? }) — same trust as DevTools, unreachable
-             // from pages/content scripts.
+             // from pages/content scripts. Spike A gold-set collection
+             // (inference_decisions §6): __pg.tabs() lists cached-signal tabs,
+             // successful marks stash {id, url, description, signals} into
+             // chrome.storage.session, __pg.gold() exports the stash.
              // deep-link: SW probes companionId (bridge_hello), then
              // chrome.tabs.create('chrome-extension://<id>/panel.html') —
              // disabled UI state when probe fails. See companion_decisions.md §3

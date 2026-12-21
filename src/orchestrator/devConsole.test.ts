@@ -143,4 +143,56 @@ describe('SW-console dev hook (__pg, orchestrator §3)', () => {
       url: 'https://site.test/x',
     });
   });
+
+  it('tabs() lists every tab with cached signals', async () => {
+    await setTabSignals(5, signalsFor('https://a.test/x'));
+    await setTabSignals(6, signalsFor('https://b.test/y'));
+
+    await expect(devConsole.tabs()).resolves.toEqual([
+      { tabId: 5, url: 'https://a.test/x', title: 't' },
+      { tabId: 6, url: 'https://b.test/y', title: 't' },
+    ]);
+  });
+
+  it('mark stashes a gold entry (signals included) for gold()', async () => {
+    const url = 'https://site.test/gold';
+    await setTabSignals(5, signalsFor(url));
+
+    const pending = devConsole.mark({ description: 'my label', tab_id: 5 });
+    await until(() => mock.tabMessages.length === 1);
+    const sent = mock.tabMessages[0]!.message as { request_id: string };
+    await mock.sendMessage(
+      {
+        type: 'forms_result',
+        request_id: sent.request_id,
+        fields: [{ label: 'L', DOM_path: '#l', data_type: 'text', value: 'v' }],
+      },
+      { tab: { id: 5 } },
+    );
+    const result = await pending;
+
+    const gold = await devConsole.gold();
+    expect(gold).toHaveLength(1);
+    expect(gold[0]).toMatchObject({
+      id: result.id,
+      url,
+      description: 'my label',
+    });
+    expect(gold[0]!.signals).toMatchObject({ url, title: 't' });
+  });
+
+  it('stashes only when the mark itself succeeds', async () => {
+    await setTabSignals(5, signalsFor('https://site.test/noforms'));
+    mock.failTabs.add(5);
+    // extraction failure never blocks the save — the stash still happens
+    const ok = await devConsole.mark({ description: 'no forms', tab_id: 5 });
+    expect(ok.captured).toBe(0);
+    expect(await devConsole.gold()).toHaveLength(1);
+
+    // but a mark with no url/signals at all throws before stashing
+    await expect(devConsole.mark({ description: 'x', tab_id: 9 })).rejects.toThrow(
+      'no cached signals',
+    );
+    expect(await devConsole.gold()).toHaveLength(1);
+  });
 });
