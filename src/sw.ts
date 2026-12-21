@@ -1,2 +1,7 @@
-// Service worker entry — real bootstrap lands in P0 (development_plan.md).
-console.log('[productivity-guide] service worker started');
+// Service worker entry — composition root boots the orchestrator last-ish:
+// bootstrap() opens storage, wires routes/events, registers onMessage last.
+import { bootstrap } from './orchestrator/lifecycle';
+
+bootstrap().catch((err: unknown) => {
+  console.error('[orchestrator] bootstrap failed', err);
+});

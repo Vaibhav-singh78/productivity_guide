@@ -78,11 +78,11 @@ P0 scaffold ─► P1 storage ─┬─► P5 search ────────┐
 
 ### P2 — Orchestrator skeleton (1–2 days, parallel with P1 tail)
 
-- [ ] `protocol.ts`: `ExtMessage` union (scraper §6 + UI drafts), envelope types, `request_id` helpers
-- [ ] `router.ts`: dispatch table, try/catch envelope, pending table with timeouts, unknown-type error
-- [ ] `lifecycle.ts`: bootstrap order (orchestrator §1.7), chrome-event subscriptions with stub handlers
-- [ ] `sessionCache.ts`: write on `signals`/`route_change`, clear on `tabId` close
-- [ ] `sw.ts` entry wiring
+- [x] `protocol.ts`: `ExtMessage` union (scraper §6 + UI drafts), envelope types, `request_id` helpers
+- [x] `router.ts`: dispatch table, try/catch envelope, pending table with timeouts, unknown-type error
+- [x] `lifecycle.ts`: bootstrap order (orchestrator §1.7), chrome-event subscriptions with stub handlers
+- [x] `sessionCache.ts`: write on `signals`/`route_change`, clear on `tabId` close
+- [x] `sw.ts` entry wiring
 
 **Accept:** SW boots clean; echo-RPC test message round-trips; unknown type returns `{ok:false}`; session cache set/get/clear per tab.
 
