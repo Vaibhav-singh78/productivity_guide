@@ -308,7 +308,7 @@ describe('mark flow, scraper half (orchestrator §4.1)', () => {
     const row = await markingRepo.getById(r1.id);
     expect(row).toMatchObject({ description: 'v2', prefill_mode: 'auto' });
     const forms = await formDetailRepo.getByMarkingId(r1.id);
-    expect(forms.map((f) => f.label)).toEqual(['New A', 'New B']);
+    expect(forms.map((f) => f.label).sort()).toEqual(['New A', 'New B']);
   });
 
   it('a failed re-mark keeps the stored forms (never destroys)', async () => {

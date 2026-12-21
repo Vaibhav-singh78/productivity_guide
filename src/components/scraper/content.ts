@@ -73,11 +73,15 @@ async function answerDevBridge(data: DevBridgeRequest): Promise<void> {
       };
     }
   } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err);
+    const message = /context invalidated/i.test(raw)
+      ? `${raw} — the extension was reloaded; press F5 to reload this page`
+      : raw;
     result = {
       ok: false,
       error: {
         code: 'bridge_error',
-        message: err instanceof Error ? err.message : String(err),
+        message,
         cause: err,
       },
     };

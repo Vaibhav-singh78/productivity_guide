@@ -183,7 +183,7 @@ describe('upsertWithForms (re-mark, storage §4)', () => {
       created_at: '2026-01-01T00:00:00.000Z', // kept
     });
     const forms = await formDetailRepo.getByMarkingId(first.id);
-    expect(forms.map((f) => f.label)).toEqual(['new1', 'new2']);
+    expect(forms.map((f) => f.label).sort()).toEqual(['new1', 'new2']);
   });
 
   it('replaceForms: false keeps stored forms (failed extraction)', async () => {

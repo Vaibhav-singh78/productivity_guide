@@ -236,6 +236,26 @@ describe('dev page bridge (P3 acceptance, scraper_decisions §6)', () => {
     });
   });
 
+  it('spells out the fix for a stale context after extension reload', async () => {
+    mock.runtime.onMessage.addListener((() => {
+      throw new Error('Extension context invalidated.');
+    }) as never);
+    stop = setupScraper();
+    const replies = collectReplies();
+
+    dispatchDevBridge({ source: 'pg-dev', id: 5, action: 'mark' });
+    await drain();
+
+    expect(replies).toHaveLength(1);
+    expect(replies[0]!.result).toMatchObject({
+      ok: false,
+      error: {
+        code: 'bridge_error',
+        message: expect.stringContaining('press F5 to reload this page'),
+      },
+    });
+  });
+
   it('ignores messages from other origins and non-dev sources', async () => {
     stop = setupScraper();
     const replies = collectReplies();
