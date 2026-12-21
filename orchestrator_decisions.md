@@ -74,7 +74,14 @@ UI (popup / side panel / overlay) → SW   // all RPC, envelope reply
   misc:      'badge_refresh' | 'open_companion' { target: 'panel' }
              // dev diagnostic (echo precedent, P3 acceptance): 'dev_scraper'
              // { action: 'extract' | 'prefill', tab_id? } — drives the scraper
-             // flows from the SW console until the UI surface lands in P7
+             // flows from a content-script console context until the UI
+             // surface lands in P7. Because a sender never receives its own
+             // runtime.sendMessage, the SW console instead calls the flows
+             // directly via `globalThis.__pg` (devConsole.ts, assigned in
+             // sw.ts): __pg.mark({ description, url?, prefill_mode?, tab_id? }),
+             // __pg.extract({ tab_id? }), __pg.prefill({ tab_id? }),
+             // __pg.signals({ tab_id? }) — same trust as DevTools, unreachable
+             // from pages/content scripts.
              // deep-link: SW probes companionId (bridge_hello), then
              // chrome.tabs.create('chrome-extension://<id>/panel.html') —
              // disabled UI state when probe fails. See companion_decisions.md §3
