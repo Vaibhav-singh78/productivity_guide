@@ -5,7 +5,7 @@ import {
   uninstallChromeMock,
   type ChromeMock,
 } from '../../test/chromeMock';
-import { setupScraper } from './content';
+import { isDevBridgeHost, setupScraper } from './content';
 
 let mock: ChromeMock;
 let stop: (() => void) | undefined;
@@ -159,5 +159,110 @@ describe('setupScraper (P3 content bundle)', () => {
     history.pushState({}, '', '/after-stop');
     await drain();
     expect(mock.outbox.length).toBe(before);
+  });
+});
+
+function dispatchDevBridge(data: unknown): void {
+  window.dispatchEvent(
+    new MessageEvent('message', { data, origin: window.location.origin }),
+  );
+}
+
+function collectReplies(): { source?: string; id?: number; result?: unknown }[] {
+  const replies: { source?: string; id?: number; result?: unknown }[] = [];
+  window.addEventListener('message', (event) => {
+    const data = event.data as { source?: string };
+    if (data && data.source === 'pg-dev-reply') replies.push(data);
+  });
+  return replies;
+}
+
+describe('dev page bridge (P3 acceptance, scraper_decisions §6)', () => {
+  it('forwards mark to the SW and posts the envelope back', async () => {
+    mock.runtime.onMessage.addListener(((msg: unknown, _s: unknown, cb: (r: unknown) => void) => {
+      if ((msg as { type?: string }).type === 'mark') {
+        cb({ ok: true, data: { id: 'm1', captured: 7 } });
+      }
+    }) as never);
+    stop = setupScraper();
+    const replies = collectReplies();
+
+    dispatchDevBridge({
+      source: 'pg-dev',
+      id: 1,
+      action: 'mark',
+      description: 'fixture',
+      prefill_mode: 'auto',
+    });
+    await drain();
+
+    expect(mock.outbox).toContainEqual({
+      type: 'mark',
+      url: window.location.href,
+      description: 'fixture',
+      prefill_mode: 'auto',
+    });
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toMatchObject({
+      id: 1,
+      result: { ok: true, data: { id: 'm1', captured: 7 } },
+    });
+  });
+
+  it('maps extract/prefill onto the dev_scraper RPC', async () => {
+    stop = setupScraper();
+    const replies = collectReplies();
+
+    dispatchDevBridge({ source: 'pg-dev', id: 2, action: 'extract' });
+    dispatchDevBridge({ source: 'pg-dev', id: 3, action: 'prefill' });
+    await drain();
+
+    expect(mock.outbox).toContainEqual({ type: 'dev_scraper', action: 'extract' });
+    expect(mock.outbox).toContainEqual({ type: 'dev_scraper', action: 'prefill' });
+    expect(replies.map((r) => r.id)).toEqual([2, 3]);
+  });
+
+  it('replies with an error envelope for unknown actions', async () => {
+    stop = setupScraper();
+    const replies = collectReplies();
+
+    dispatchDevBridge({ source: 'pg-dev', id: 4, action: 'nuke' });
+    await drain();
+
+    expect(replies).toHaveLength(1);
+    expect(replies[0]!.result).toMatchObject({
+      ok: false,
+      error: { code: 'bad_action' },
+    });
+  });
+
+  it('ignores messages from other origins and non-dev sources', async () => {
+    stop = setupScraper();
+    const replies = collectReplies();
+    const before = mock.outbox.length;
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { source: 'pg-dev', id: 9, action: 'mark' },
+        origin: 'https://evil.test',
+      }),
+    );
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { source: 'other-lib', id: 10, action: 'mark' },
+        origin: window.location.origin,
+      }),
+    );
+    await drain();
+
+    expect(replies).toHaveLength(0);
+    expect(mock.outbox).toHaveLength(before);
+  });
+
+  it('gates the bridge to localhost hosts only', () => {
+    expect(isDevBridgeHost('localhost')).toBe(true);
+    expect(isDevBridgeHost('127.0.0.1')).toBe(true);
+    expect(isDevBridgeHost('evil.test')).toBe(false);
+    expect(isDevBridgeHost('localhost.evil.test')).toBe(false);
   });
 });

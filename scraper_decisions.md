@@ -104,6 +104,22 @@ captured_field = { label, DOM_path, data_type, value }   // mirrors form_detail,
 
 Picker messages (`picker_activate` / `picker_result` / `picker_cancelled`) were removed — they belong to the companion extension's own content script; future cross-extension wiring is specified in `companion_decisions.md` §4.
 
+**Dev page bridge (P3 acceptance)** — localhost-only (`localhost`/`127.0.0.1`,
+origin must equal the page's own) so the fixture page can drive the flows with
+buttons instead of a DevTools console:
+
+```
+page → content script (window.postMessage)
+  { source: 'pg-dev', id, action: 'mark' { description?, prefill_mode? }
+                        | 'extract' | 'prefill' }
+content script → page (window.postMessage)
+  { source: 'pg-dev-reply', id, result }   // result = the RPC envelope,
+                                           // or an error envelope / timeout note
+```
+
+The bridge forwards `mark` (with `location.href`) and `dev_scraper` to the
+existing SW routes — no new SW messages. Real sites fail the hostname gate.
+
 ---
 
 ## 7. Amendments applied to other files

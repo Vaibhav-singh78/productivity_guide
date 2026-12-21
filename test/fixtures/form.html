@@ -44,5 +44,56 @@
 
       <p><a href="dest.html">Continue to destination</a></p>
     </main>
+
+    <section id="dev-tools" style="border: 1px dashed #888; padding: 12px; margin-top: 24px">
+      <strong>P3 acceptance</strong>
+      <div style="display: flex; gap: 8px; margin-top: 8px">
+        <button id="btn-mark" type="button">Mark this page (auto)</button>
+        <button id="btn-extract" type="button">Extract fields</button>
+        <button id="btn-prefill" type="button">Prefill now</button>
+      </div>
+      <pre id="dev-out" style="background: #f4f4f4; padding: 8px; margin-top: 8px">Results appear here…</pre>
+    </section>
+
+    <script>
+      let seq = 0;
+      const pending = new Map();
+      window.addEventListener('message', (event) => {
+        const data = event.data;
+        if (!data || data.source !== 'pg-dev-reply') return;
+        const resolve = pending.get(data.id);
+        if (!resolve) return;
+        pending.delete(data.id);
+        resolve(data.result);
+      });
+      function devCall(message) {
+        const id = ++seq;
+        const reply = new Promise((resolve) => {
+          pending.set(id, resolve);
+          setTimeout(() => {
+            if (!pending.has(id)) return;
+            pending.delete(id);
+            resolve({
+              ok: false,
+              error: { message: 'no reply — reload the extension on chrome://extensions, then reload this page' },
+            });
+          }, 4000);
+        });
+        window.postMessage({ source: 'pg-dev', id, ...message }, '*');
+        return reply;
+      }
+      function show(label, result) {
+        document.getElementById('dev-out').textContent = label + '\n' + JSON.stringify(result, null, 2);
+      }
+      document.getElementById('btn-mark').addEventListener('click', async () => {
+        show('mark →', await devCall({ action: 'mark', description: 'fixture', prefill_mode: 'auto' }));
+      });
+      document.getElementById('btn-extract').addEventListener('click', async () => {
+        show('extract →', await devCall({ action: 'extract' }));
+      });
+      document.getElementById('btn-prefill').addEventListener('click', async () => {
+        show('prefill →', await devCall({ action: 'prefill' }));
+      });
+    </script>
   </body>
 </html>

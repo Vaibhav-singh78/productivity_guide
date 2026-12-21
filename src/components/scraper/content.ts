@@ -37,6 +37,66 @@ function post(message: unknown): void {
 
 export type ScraperHandle = () => void;
 
+/** Dev page bridge (P3 acceptance, scraper_decisions §6) — localhost pages
+ * only: the fixture drives mark/extract/prefill via window.postMessage so the
+ * acceptance run needs no DevTools console. Real sites never pass the gate. */
+const DEV_BRIDGE_HOSTS = new Set(['localhost', '127.0.0.1']);
+
+type DevBridgeRequest = {
+  source: 'pg-dev';
+  id: number;
+  action: 'mark' | 'extract' | 'prefill';
+  description?: string;
+  prefill_mode?: 'manual' | 'auto';
+};
+
+export function isDevBridgeHost(hostname: string): boolean {
+  return DEV_BRIDGE_HOSTS.has(hostname);
+}
+
+async function answerDevBridge(data: DevBridgeRequest): Promise<void> {
+  let result: unknown;
+  try {
+    if (data.action === 'mark') {
+      result = await chrome.runtime.sendMessage({
+        type: 'mark',
+        url: location.href,
+        description: data.description ?? 'manual mark',
+        ...(data.prefill_mode ? { prefill_mode: data.prefill_mode } : {}),
+      });
+    } else if (data.action === 'extract' || data.action === 'prefill') {
+      result = await chrome.runtime.sendMessage({ type: 'dev_scraper', action: data.action });
+    } else {
+      result = {
+        ok: false,
+        error: { code: 'bad_action', message: `unknown dev bridge action: ${String(data.action)}` },
+      };
+    }
+  } catch (err) {
+    result = {
+      ok: false,
+      error: {
+        code: 'bridge_error',
+        message: err instanceof Error ? err.message : String(err),
+        cause: err,
+      },
+    };
+  }
+  window.postMessage({ source: 'pg-dev-reply', id: data.id, result }, '*');
+}
+
+function setupDevBridge(): () => void {
+  const onMessage = (event: MessageEvent): void => {
+    if (event.origin !== location.origin) return;
+    if (!isDevBridgeHost(location.hostname)) return;
+    const data = event.data as DevBridgeRequest | null | undefined;
+    if (!data || data.source !== 'pg-dev' || typeof data.id !== 'number') return;
+    void answerDevBridge(data);
+  };
+  window.addEventListener('message', onMessage);
+  return () => window.removeEventListener('message', onMessage);
+}
+
 export function setupScraper(): ScraperHandle {
   post({ type: 'signals', signals: extractPageSignals() });
 
@@ -47,6 +107,8 @@ export function setupScraper(): ScraperHandle {
   const stopClickProbe = installClickProbe((target_url, ts) => {
     post({ type: 'click_probe', target_url, ts });
   });
+
+  const stopDevBridge = setupDevBridge();
 
   const onMessage = (message: unknown): void => {
     if (!message || typeof message !== 'object') return;
@@ -68,6 +130,7 @@ export function setupScraper(): ScraperHandle {
   return () => {
     stopRouteObserver();
     stopClickProbe();
+    stopDevBridge();
     chrome.runtime.onMessage.removeListener(onMessage);
   };
 }
