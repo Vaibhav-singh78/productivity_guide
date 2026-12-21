@@ -1,2 +1,4 @@
-// Content script entry — real signals extractor lands in P3 (development_plan.md).
-console.log('[productivity-guide] content script injected');
+// Content script entry — P3 scraper bundle (development_plan.md).
+import { setupScraper } from '../components/scraper/content';
+
+setupScraper();

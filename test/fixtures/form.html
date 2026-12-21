@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Scraper Fixture — Form Page</title>
+    <meta name="description" content="Fixture form page for productivity-guide P3 acceptance" />
+  </head>
+  <body>
+    <main>
+      <h1>Profile setup</h1>
+      <p>Mark this page, then prefill it from a previous visit.</p>
+
+      <form action="dest.html" method="get">
+        <label for="email">Email address</label>
+        <input id="email" name="email" type="email" />
+
+        <div>Phone number <input name="phone" type="tel" /></div>
+
+        <input aria-label="Company" name="company" placeholder="Acme Inc" />
+
+        <label>Street <input name="street" autocomplete="street-address" /></label>
+
+        <label for="notes">Notes</label>
+        <textarea id="notes" name="notes"></textarea>
+
+        <label for="role">Role</label>
+        <select id="role" name="role">
+          <option value="">Pick a role…</option>
+          <option value="admin">Admin</option>
+          <option value="member">Member</option>
+        </select>
+
+        <input name="promo_code" type="text" />
+
+        <!-- sensitive: never captured, never prefilled -->
+        <input name="user_password" type="password" />
+        <input name="card_number" type="text" autocomplete="cc-number" />
+        <input name="otp" type="text" autocomplete="one-time-code" />
+        <input type="hidden" name="csrf" value="fixture-token" />
+        <input type="checkbox" name="terms" />
+
+        <button type="submit">Submit</button>
+      </form>
+
+      <p><a href="dest.html">Continue to destination</a></p>
+    </main>
+  </body>
+</html>

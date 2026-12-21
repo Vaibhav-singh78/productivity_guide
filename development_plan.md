@@ -88,12 +88,12 @@ P0 scaffold ─► P1 storage ─┬─► P5 search ────────┐
 
 ### P3 — Scraper component (2 days)
 
-- [ ] Content-script bundle: signals extractor (PageSignals contract), route observer (`pushState/replaceState/hashchange/popstate`)
-- [ ] Mark-time form scanner: label priority, `DOM_path` builder, sensitive-field exclusion, `data_type` heuristics
-- [ ] Prefill applier: path match → label fallback, never overwrite, native setter + events, defense-in-depth sensitive re-check
-- [ ] Click probe
-- [ ] SW side: `extract_forms` / `prefill` handlers + `webNavigation` transition capture
-- [ ] Confirm bundle contains **no** picker/crawler code (moved to companion — `companion_decisions.md`)
+- [x] Content-script bundle: signals extractor (PageSignals contract), route observer (`pushState/replaceState/hashchange/popstate`)
+- [x] Mark-time form scanner: label priority, `DOM_path` builder, sensitive-field exclusion, `data_type` heuristics
+- [x] Prefill applier: path match → label fallback, never overwrite, native setter + events, defense-in-depth sensitive re-check
+- [x] Click probe
+- [x] SW side: `extract_forms` / `prefill` handlers + `webNavigation` transition capture
+- [x] Confirm bundle contains **no** picker/crawler code (moved to companion — `companion_decisions.md`)
 
 **Accept:** on a test form page — capture at mark, prefill on demand + auto mode, click probe reports `from_marking` navigations, no sensitive field ever stored.
 

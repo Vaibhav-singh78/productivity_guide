@@ -72,6 +72,9 @@ UI (popup / side panel / overlay) → SW   // all RPC, envelope reply
   timer:     'alarm_ack' | 'attribution_accept' | 'dwell_heartbeat'
   data:      'export' | 'import'
   misc:      'badge_refresh' | 'open_companion' { target: 'panel' }
+             // dev diagnostic (echo precedent, P3 acceptance): 'dev_scraper'
+             // { action: 'extract' | 'prefill', tab_id? } — drives the scraper
+             // flows from the SW console until the UI surface lands in P7
              // deep-link: SW probes companionId (bridge_hello), then
              // chrome.tabs.create('chrome-extension://<id>/panel.html') —
              // disabled UI state when probe fails. See companion_decisions.md §3

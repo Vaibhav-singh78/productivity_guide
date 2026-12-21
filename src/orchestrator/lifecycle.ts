@@ -4,9 +4,17 @@
  * timer reconcile → chrome-event subscriptions → onMessage registered LAST.
  * Component init failures degrade that path only (§1.11).
  */
+import { noteClickProbe, noteCommit } from '../components/scraper/navigationEvidence';
 import { exportData, getDB, importData } from '../components/storage';
+import {
+  autoPrefillTab,
+  clearAutoPrefillGuard,
+  devScraper,
+  markFlow,
+} from './flows';
+import { okEnvelope } from './protocol';
 import { Router, router } from './router';
-import { clearTabSignals, setTabSignals } from './sessionCache';
+import { clearTabSignals, getTabSignals, setTabSignals } from './sessionCache';
 
 export type ComponentHooks = {
   initSearch?: () => void | Promise<void>;
@@ -47,23 +55,35 @@ async function runIsolated(name: string, fn?: () => void | Promise<void>): Promi
 }
 
 /** Default chrome-event wiring (orchestrator §1.8). */
-function defaultChromeHandlers(): ChromeEventHandlers {
+function defaultChromeHandlers(target: Router): ChromeEventHandlers {
   return {
     // P6: timer → alarm_log + focus detection + alert surface
     onAlarm: (alarm) => console.info('[timer] alarm fired (stub)', alarm.name),
     // P4: inference stage-1 warm-up on tab events
     onTabCreated: () => undefined,
     onTabActivated: () => undefined,
-    // P3/P7: auto-prefill when a page finishes loading (`changeInfo.status === 'complete'`)
-    onTabUpdated: () => undefined,
+    // §4.4: auto-prefill when a page finishes loading (signals path is the
+    // primary trigger; this is the fallback via the session cache)
+    onTabUpdated: (tabId, changeInfo) => {
+      if (changeInfo.status === 'complete') void autoPrefillTab(target, tabId);
+    },
     // Real: signals cache dies with its tab (§1.8)
     onTabRemoved: (tabId) => {
+      clearAutoPrefillGuard(tabId);
       void clearTabSignals(tabId).catch((err: unknown) =>
         console.error('[orchestrator] session cache clear failed', err),
       );
     },
-    // P6: redirection evidence for completion criteria
-    onCommitted: () => undefined,
+    // §4.5: redirection evidence — commit pairs with a fresh click_probe
+    onCommitted: (details) => {
+      const evidence = noteCommit({
+        tabId: details.tabId,
+        url: details.url,
+        transition_type: String(details.transitionType ?? ''),
+        transition_qualifiers: [...(details.transitionQualifiers ?? [])],
+      });
+      console.info('[scraper] navigation evidence', evidence);
+    },
     // P6: timer focus detection (unfocused → OS toast)
     onFocusChanged: () => undefined,
     // §1.8: clicking the OS toast focuses Chrome
@@ -105,6 +125,8 @@ export function registerRoutes(target: Router): void {
       return;
     }
     await setTabSignals(tabId, signals);
+    // §4.4: page open / SPA route change → auto-prefill when marked `auto`
+    void autoPrefillTab(target, tabId, signals.url);
   };
 
   target.register('signals', 'event', (msg, ctx) =>
@@ -113,9 +135,36 @@ export function registerRoutes(target: Router): void {
   target.register('route_change', 'event', (msg, ctx) =>
     cacheSignals(msg.signals, ctx.sender),
   );
-  target.register('click_probe', 'event', () => {
-    // P6: timer consumes as from_marking evidence — no-op for now
+
+  // §1.5 deferred replies — content script answers in a later message
+  target.register('forms_result', 'event', (msg, ctx) => {
+    target.resolvePending(
+      msg.request_id,
+      okEnvelope({ fields: msg.fields }),
+      ctx.sender.tab?.id,
+    );
   });
+  target.register('prefill_result', 'event', (msg, ctx) => {
+    target.resolvePending(
+      msg.request_id,
+      okEnvelope({ filled: msg.filled, skipped: msg.skipped }),
+      ctx.sender.tab?.id,
+    );
+  });
+
+  // §4.5: in-page initiation → pairs with the next webNavigation commit
+  target.register('click_probe', 'event', async (msg, ctx) => {
+    const tabId = ctx.sender.tab?.id;
+    if (tabId === undefined) return;
+    const signals = await getTabSignals(tabId);
+    noteClickProbe(tabId, msg.target_url, signals?.url ?? null);
+  });
+
+  // §4.1 mark (scraper half; UI trigger P7, embedding P4) + P3 dev driver
+  target.register('mark', 'rpc', (msg, ctx) => markFlow(target, msg, ctx.sender));
+  target.register('dev_scraper', 'rpc', (msg, ctx) =>
+    devScraper(target, msg, ctx.sender),
+  );
 }
 
 /** Subscribe chrome events → handlers. Returns an unsubscribe fn (tests). */
@@ -187,7 +236,7 @@ export async function bootstrap(options: BootstrapOptions = {}): Promise<void> {
 
   // 6. chrome-event subscriptions
   const handlers: ChromeEventHandlers = {
-    ...defaultChromeHandlers(),
+    ...defaultChromeHandlers(target),
     ...options.chromeHandlers,
   };
   subscribeChromeEvents(handlers);

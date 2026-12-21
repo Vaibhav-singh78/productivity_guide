@@ -47,12 +47,26 @@ export type ChromeMock = {
   };
   /** Simulate an incoming runtime message through the registered listeners. */
   sendMessage: (message: unknown, sender?: object) => Promise<unknown>;
+  /** Everything surfaces pushed via chrome.runtime.sendMessage. */
+  outbox: unknown[];
+  /** Everything the SW pushed to tabs via chrome.tabs.sendMessage. */
+  tabMessages: { tabId: number; message: unknown }[];
+  /** Tab ids whose tabs.sendMessage fails with "no receiving end". */
+  failTabs: Set<number>;
+  /** Result of chrome.tabs.query (active-tab resolution in flows). */
+  queryResult: chrome.tabs.Tab[];
   registrationOrder: string[];
 };
 
 export function installChromeMock(): ChromeMock {
   const session = new Map<string, unknown>();
   const registrationOrder: string[] = [];
+  const outbox: unknown[] = [];
+  const tabMessages: { tabId: number; message: unknown }[] = [];
+  const failTabs = new Set<number>();
+  const queryResult: chrome.tabs.Tab[] = [
+    { id: 1, active: true, windowId: 1 } as chrome.tabs.Tab,
+  ];
 
   const runtimeOnMessage = eventSource();
   const mock: ChromeMock = {
@@ -68,12 +82,20 @@ export function installChromeMock(): ChromeMock {
       onFocusChanged: eventSource(),
       onNotificationClicked: eventSource(),
     },
+    outbox,
+    tabMessages,
+    failTabs,
+    queryResult,
     registrationOrder,
+    // Real Chrome delivers to EVERY listener; first responder wins.
     sendMessage: async (message, sender = {}) =>
       new Promise<unknown>((resolve) => {
+        outbox.push(message);
         let responded = false;
         let result: unknown;
+        let keepAlive = false;
         const sendResponse = (response: unknown): void => {
+          if (responded) return;
           responded = true;
           result = response;
         };
@@ -83,23 +105,27 @@ export function installChromeMock(): ChromeMock {
             s: unknown,
             cb: (r: unknown) => void,
           ) => unknown)(message, sender, sendResponse);
-          if (keep === true && !responded) {
-            // async reply channel — poll briefly for sendResponse
-            const started = Date.now();
-            const tick = (): void => {
-              if (responded) {
-                resolve(result);
-              } else if (Date.now() - started > 250) {
-                resolve(undefined);
-              } else {
-                setTimeout(tick, 1);
-              }
-            };
-            tick();
-            return;
-          }
+          if (keep === true) keepAlive = true;
         }
-        resolve(responded ? result : undefined);
+        if (responded) {
+          resolve(result);
+          return;
+        }
+        if (keepAlive) {
+          const started = Date.now();
+          const tick = (): void => {
+            if (responded) {
+              resolve(result);
+            } else if (Date.now() - started > 250) {
+              resolve(undefined);
+            } else {
+              setTimeout(tick, 1);
+            }
+          };
+          tick();
+          return;
+        }
+        resolve(undefined);
       }),
   };
 
@@ -152,7 +178,19 @@ export function installChromeMock(): ChromeMock {
       onActivated: track('tabs.onActivated', mock.events.onActivated),
       onUpdated: track('tabs.onUpdated', mock.events.onUpdated),
       onRemoved: track('tabs.onRemoved', mock.events.onRemoved),
-      sendMessage: async () => undefined,
+      query: async () => mock.queryResult,
+      // SW → content script: recorded, then delivered to the shared listener
+      // registry (content + SW listeners coexist in tests).
+      sendMessage: async (tabId: number, message: unknown) => {
+        if (failTabs.has(tabId)) {
+          throw new Error(
+            'Could not establish connection. Receiving end does not exist.',
+          );
+        }
+        tabMessages.push({ tabId, message });
+        await mock.sendMessage(message, { tab: { id: tabId } });
+        return undefined;
+      },
     },
     webNavigation: {
       onCommitted: track('webNavigation.onCommitted', mock.events.onCommitted),

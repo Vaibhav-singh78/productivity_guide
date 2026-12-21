@@ -2,11 +2,14 @@
  * Message protocol — orchestrator_decisions.md §3 (single discriminated union).
  * `type` is the discriminant; every RPC replies with an Envelope or times out.
  * Shapes marked "draft" are finalized with their owning component
- * (UI drafts: orchestrator §6 open item; scraper replies: P3).
+ * (UI drafts: orchestrator §6 open item; scraper replies: finalized P3).
  */
 import type { form_detail } from '../classes';
+import type { CapturedField } from '../components/scraper/forms';
 import type { ExportBundle } from '../components/storage/exportImport';
 import type { PageSignals } from '../components/inference/signals';
+
+export type { CapturedField };
 
 export type RpcErrorCode =
   | 'unknown_type'
@@ -56,11 +59,11 @@ export type ClickProbeMessage = {
   ts: string;
 };
 
-/** Reply to SW `extract_forms` (P3) — resolves the pending request_id. */
+/** Reply to SW `extract_forms` — resolves the pending request_id. */
 export type FormsResultMessage = {
   type: 'forms_result';
   request_id: string;
-  fields: { label: string; DOM_path: string; data_type: string; value: string }[];
+  fields: CapturedField[];
 };
 
 /** Reply to SW `prefill` (P3) — resolves the pending request_id. */
@@ -87,6 +90,14 @@ export type AlarmAlertPush = { type: 'alarm_alert'; payload: unknown };
 /** Dev/diagnostic round-trip used by the P2 acceptance test. */
 export type EchoMessage = { type: 'echo'; payload?: unknown };
 
+/** Dev/diagnostic (P3 acceptance, echo precedent): drive the scraper flows
+ *  directly from the SW console until the UI surface lands in P7. */
+export type DevScraperMessage = {
+  type: 'dev_scraper';
+  action: 'extract' | 'prefill';
+  tab_id?: number;
+};
+
 export type SearchByTextMessage = { type: 'search_by_text'; q: string; k?: number };
 export type SearchContextMessage = {
   type: 'search_context';
@@ -94,7 +105,7 @@ export type SearchContextMessage = {
   k?: number;
 };
 
-/** Draft — mark flow finalized with UI + scraper (P3/P7). */
+/** Draft — mark flow: scraper half finalized (P3); UI trigger lands in P7. */
 export type MarkMessage = {
   type: 'mark';
   url: string;
@@ -149,6 +160,7 @@ export type ExtMessage =
   | FormsResultMessage
   | PrefillResultMessage
   | EchoMessage
+  | DevScraperMessage
   | SearchByTextMessage
   | SearchContextMessage
   | MarkMessage

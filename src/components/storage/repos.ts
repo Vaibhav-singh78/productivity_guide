@@ -154,6 +154,23 @@ export const markingRepo = {
     return db.getFromIndex('markings', 'url', url);
   },
 
+  /** Marking + its form_details in ONE transaction (orchestrator §4 flow 1). */
+  async createWithForms(
+    marking: Marking,
+    forms: form_detail[],
+  ): Promise<Marking> {
+    const db = await getDB();
+    const tx = db.transaction(['markings', 'form_details'], 'readwrite');
+    await tx.objectStore('markings').put(marking);
+    for (const form of forms) {
+      await tx.objectStore('form_details').put(form);
+    }
+    await tx.done;
+    emitStorageChange('markings');
+    emitStorageChange('form_details');
+    return marking;
+  },
+
   /**
    * Cascade: form_details + bookmarks + alarms that reference the marking.
    * alarm_log rows are kept — append-only history survives (storage_decisions.md
