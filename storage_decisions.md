@@ -90,7 +90,7 @@ Rule: **stored by storage, provided by storage, referenced by search.**
 
 | Scenario | Path |
 |---|---|
-| Create marking | UI (mark button) → SW: scraper supplies form details, inference supplies vector → `markingRepo.create` |
+| Mark / re-mark | UI (mark button) → SW: scraper supplies form details, inference supplies vector → `markingRepo.upsertWithForms` — `url` is unique (§3), so an unseen url creates the row, an already-marked url updates that row (description/prefill_mode, embedding reset to pending) and replaces `form_details` only when extraction succeeded — a failed extraction never destroys stored forms |
 | Context suggestions | content script → SW: inference vector → `search.searchByVector` → ids → hydrate |
 | Text search | popup/side panel → SW: `search.searchByText` → ids → hydrate |
 | Browse by goal | UI → SW: `bookmarkRepo.getByGoalId` → join markings |

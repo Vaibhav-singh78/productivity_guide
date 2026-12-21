@@ -105,9 +105,12 @@ async function activeTabId(): Promise<number | undefined> {
 
 export type MarkResult = { id: string; captured: number };
 
-/** Mark flow, scraper half (§4.1): extract at mark time → create marking +
- * form_details in one transaction. Extraction failure never blocks the save;
- * `embedding_version: null` keeps the row pending until inference (P4). */
+/** Mark flow, scraper half (§4.1): extract at mark time → upsert marking +
+ * form_details in one transaction (re-mark of the same url updates the
+ * existing row; forms are replaced only when extraction succeeded — a failed
+ * extraction never destroys stored forms). Extraction failure never blocks
+ * the save; `embedding_version: null` keeps the row pending until inference
+ * (P4). */
 export async function markFlow(
   target: Router,
   msg: MarkMessage,
@@ -115,12 +118,14 @@ export async function markFlow(
 ): Promise<MarkResult> {
   const tabId = sender.tab?.id ?? (await activeTabId());
   let captured: CapturedField[] = [];
+  let extractionOk = false;
 
   if (tabId !== undefined) {
     const env = await requestForms(target, tabId);
     if (env.ok) {
       const data = env.data as { fields?: CapturedField[] } | null;
       captured = data?.fields ?? [];
+      extractionOk = true;
     } else {
       console.warn('[scraper] form extraction failed — saving without forms', env.error);
     }
@@ -146,8 +151,10 @@ export async function markFlow(
     DOM_path: field.DOM_path,
   }));
 
-  await markingRepo.createWithForms(marking, forms);
-  return { id: marking.id, captured: forms.length };
+  const stored = await markingRepo.upsertWithForms(marking, forms, {
+    replaceForms: extractionOk,
+  });
+  return { id: stored.id, captured: forms.length };
 }
 
 /** Dev/diagnostic driver for the P3 acceptance run (echo precedent). */

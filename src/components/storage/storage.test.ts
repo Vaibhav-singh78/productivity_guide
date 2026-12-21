@@ -134,6 +134,77 @@ describe('schema stores', () => {
   });
 });
 
+describe('upsertWithForms (re-mark, storage §4)', () => {
+  const mkForm = (markingId: string, label: string): form_detail => ({
+    id: uid(),
+    marking_id: markingId,
+    label,
+    value: 'v',
+    data_type: 'text',
+    DOM_path: `#${label}`,
+  });
+
+  it('creates the row + forms when the url is unseen', async () => {
+    const m = mkMarking('https://up.test/new');
+    const stored = await markingRepo.upsertWithForms(m, [mkForm(m.id, 'a')], {
+      replaceForms: true,
+    });
+
+    expect(stored.id).toBe(m.id);
+    expect(await markingRepo.getAll()).toHaveLength(1);
+    expect(await formDetailRepo.getByMarkingId(m.id)).toHaveLength(1);
+  });
+
+  it('updates the existing row and replaces forms when seen', async () => {
+    const first = mkMarking('https://up.test/same');
+    first.description = 'v1';
+    first.created_at = '2026-01-01T00:00:00.000Z';
+    await markingRepo.upsertWithForms(first, [mkForm(first.id, 'old')], {
+      replaceForms: true,
+    });
+
+    const again = mkMarking('https://up.test/same');
+    again.description = 'v2';
+    again.prefill_mode = 'auto';
+    again.embedding_version = null;
+    const stored = await markingRepo.upsertWithForms(
+      again,
+      [mkForm(first.id, 'new1'), mkForm(first.id, 'new2')],
+      { replaceForms: true },
+    );
+
+    expect(stored.id).toBe(first.id); // existing id, not the caller's fresh uuid
+    expect(await markingRepo.getAll()).toHaveLength(1);
+    const row = await markingRepo.getById(first.id);
+    expect(row).toMatchObject({
+      description: 'v2',
+      prefill_mode: 'auto',
+      embedding_version: null,
+      created_at: '2026-01-01T00:00:00.000Z', // kept
+    });
+    const forms = await formDetailRepo.getByMarkingId(first.id);
+    expect(forms.map((f) => f.label)).toEqual(['new1', 'new2']);
+  });
+
+  it('replaceForms: false keeps stored forms (failed extraction)', async () => {
+    const first = mkMarking('https://up.test/keep');
+    await markingRepo.upsertWithForms(first, [mkForm(first.id, 'kept')], {
+      replaceForms: true,
+    });
+
+    const again = mkMarking('https://up.test/keep');
+    again.description = 'v2';
+    const stored = await markingRepo.upsertWithForms(again, [], {
+      replaceForms: false,
+    });
+
+    expect(stored.id).toBe(first.id);
+    const forms = await formDetailRepo.getByMarkingId(first.id);
+    expect(forms.map((f) => f.label)).toEqual(['kept']);
+    expect((await markingRepo.getById(first.id))?.description).toBe('v2');
+  });
+});
+
 describe('typed lookups', () => {
   it('getByUrl, getByGoalId, getByScheduleId resolve via indexes', async () => {
     const g = mkGoal();

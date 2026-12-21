@@ -133,7 +133,7 @@ existing SW routes — no new SW messages. Real sites fail the hostname gate.
 
 ## 8. Open items (owned by this component)
 
-- **Form recapture** — updating a marking's `form_details` for fields filled after mark time (manual "re-scrape forms" action?) — not v1.
+- **Form recapture** — updating a marking's `form_details` for fields filled after mark time (manual "re-scrape forms" action?) — not v1. Re-marking the same URL already recaptures (upsert replaces `form_details` when extraction succeeds — orchestrator §4.1 / storage §4); only a dedicated in-place recapture button stays out of scope.
 - **Message shapes** — final routing/protocol = orchestrator component.
 - **`data_type` enrichment** — richer typing beyond `type`/`autocomplete` heuristics if prefill needs it.
 

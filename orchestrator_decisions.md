@@ -104,7 +104,7 @@ SW → UI
 
 The orchestrator's real job — each flow is a fixed handler that calls components in order:
 
-1. **Mark:** UI `mark` → scraper `extract_forms` (to tab) + signals from sessionCache → `inference.embedForMarking` → `markingRepo.create` (marking + form_details in one transaction) → change event → search index dirty → reply. Embed failure never blocks the save (inference decision 10).
+1. **Mark:** UI `mark` → scraper `extract_forms` (to tab) + signals from sessionCache → `inference.embedForMarking` → `markingRepo.upsertWithForms` (marking + form_details in one transaction) → change event → search index dirty → reply. Embed failure never blocks the save (inference decision 10). Re-mark of an already-marked URL upserts the existing row — description/prefill_mode updated, embedding reset to pending re-embed, created_at/completion/parameters kept — and `form_details` are replaced only when extraction succeeded (storage §4; failed extraction never destroys stored forms).
 2. **Context suggestions:** UI `search_context` → signals for active tab from sessionCache → `embedForContext` → `search.searchByVector` → ids → hydrate via storage → reply.
 3. **Alarm fire:** `alarms.onAlarm` → timer creates `alarm_log` (pending) + denormalized `marking_id` → `windows.getLastFocused()` → unfocused → `chrome.notifications`; focused → `alarm_alert` to active tab's overlay → dwell window starts (time criteria) → deadline evaluation → `alarm_log.status` success/failure → badge refresh. Attribution flow triggered by later `attribution_accept`.
 4. **Auto-prefill:** `tabs.onUpdated(complete)` → `markingRepo.getByUrl` → `prefill_mode: 'auto'` → send `prefill` to tab (skip if marking absent).

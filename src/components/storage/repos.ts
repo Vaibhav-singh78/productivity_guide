@@ -154,21 +154,56 @@ export const markingRepo = {
     return db.getFromIndex('markings', 'url', url);
   },
 
-  /** Marking + its form_details in ONE transaction (orchestrator §4 flow 1). */
-  async createWithForms(
+  /**
+   * Marking + its form_details in ONE transaction (orchestrator §4 flow 1).
+   * Upsert by url — the `url` index is unique (storage §3): an unseen url
+   * creates the row; an already-marked url updates description/prefill_mode,
+   * resets embedding to pending, keeps created_at/completion/parameters, and
+   * replaces form_details only when `opts.replaceForms` (pass false when
+   * extraction failed — a failed re-mark never destroys stored forms).
+   * Returns the stored row (its id, not the caller's fresh uuid).
+   */
+  async upsertWithForms(
     marking: Marking,
     forms: form_detail[],
+    opts: { replaceForms: boolean },
   ): Promise<Marking> {
     const db = await getDB();
     const tx = db.transaction(['markings', 'form_details'], 'readwrite');
-    await tx.objectStore('markings').put(marking);
-    for (const form of forms) {
-      await tx.objectStore('form_details').put(form);
+    const markings = tx.objectStore('markings');
+    const existing = await markings.index('url').get(marking.url);
+
+    let stored: Marking;
+    if (existing) {
+      stored = {
+        ...existing,
+        description: marking.description,
+        prefill_mode: marking.prefill_mode,
+        embedding: marking.embedding,
+        embedding_version: marking.embedding_version,
+      };
+      await markings.put(stored);
+      if (opts.replaceForms) {
+        const formsStore = tx.objectStore('form_details');
+        for (const old of await formsStore.index('marking_id').getAll(existing.id)) {
+          await formsStore.delete(old.id);
+        }
+        for (const form of forms) {
+          await formsStore.put({ ...form, marking_id: existing.id });
+        }
+      }
+    } else {
+      stored = marking;
+      await markings.put(marking);
+      for (const form of forms) {
+        await tx.objectStore('form_details').put(form);
+      }
     }
+
     await tx.done;
     emitStorageChange('markings');
     emitStorageChange('form_details');
-    return marking;
+    return stored;
   },
 
   /**

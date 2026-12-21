@@ -260,6 +260,86 @@ describe('mark flow, scraper half (orchestrator §4.1)', () => {
     const marking = await markingRepo.getById(result.id);
     expect(marking?.prefill_mode).toBe('auto');
   });
+
+  it('re-marks upsert: same id, one row, row + forms updated', async () => {
+    const url = 'https://site.test/remar';
+
+    const first = markFlow(
+      router,
+      { type: 'mark', url, description: 'v1' },
+      sender(5),
+    );
+    await until(() => mock.tabMessages.length === 1);
+    const firstSent = mock.tabMessages[0]!.message as { request_id: string };
+    await mock.sendMessage(
+      {
+        type: 'forms_result',
+        request_id: firstSent.request_id,
+        fields: [{ label: 'Old', DOM_path: '#old', data_type: 'text', value: 'old' }],
+      },
+      { tab: { id: 5 } },
+    );
+    const r1 = await first;
+    expect(r1.captured).toBe(1);
+
+    const second = markFlow(
+      router,
+      { type: 'mark', url, description: 'v2', prefill_mode: 'auto' },
+      sender(5),
+    );
+    await until(() => mock.tabMessages.length === 2);
+    const secondSent = mock.tabMessages[1]!.message as { request_id: string };
+    await mock.sendMessage(
+      {
+        type: 'forms_result',
+        request_id: secondSent.request_id,
+        fields: [
+          { label: 'New A', DOM_path: '#a', data_type: 'email', value: 'new@a.test' },
+          { label: 'New B', DOM_path: '#b', data_type: 'tel', value: '555' },
+        ],
+      },
+      { tab: { id: 5 } },
+    );
+    const r2 = await second;
+
+    expect(r2.id).toBe(r1.id);
+    expect(r2.captured).toBe(2);
+    expect(await markingRepo.getAll()).toHaveLength(1);
+    const row = await markingRepo.getById(r1.id);
+    expect(row).toMatchObject({ description: 'v2', prefill_mode: 'auto' });
+    const forms = await formDetailRepo.getByMarkingId(r1.id);
+    expect(forms.map((f) => f.label)).toEqual(['New A', 'New B']);
+  });
+
+  it('a failed re-mark keeps the stored forms (never destroys)', async () => {
+    const existing = {
+      id: 'm-keep',
+      url: 'https://site.test/keep',
+      description: 'v1',
+      embedding: new Float32Array(384),
+      embedding_version: null,
+      created_at: new Date().toISOString(),
+      completion: null,
+      prefill_mode: 'auto' as const,
+      parameters: [],
+    };
+    await markingRepo.create(existing);
+    await formDetailRepo.create(mkForm('m-keep'));
+    mock.failTabs.add(5);
+
+    const result = await markFlow(
+      router,
+      { type: 'mark', url: existing.url, description: 'v2' },
+      sender(5),
+    );
+
+    expect(result.id).toBe('m-keep');
+    expect(result.captured).toBe(0);
+    expect(await markingRepo.getAll()).toHaveLength(1);
+    expect(await formDetailRepo.getByMarkingId('m-keep')).toHaveLength(1);
+    const row = await markingRepo.getById('m-keep');
+    expect(row?.description).toBe('v2');
+  });
 });
 
 describe('dev_scraper driver (P3 acceptance)', () => {
